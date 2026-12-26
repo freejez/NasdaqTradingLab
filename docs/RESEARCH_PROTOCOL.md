@@ -163,3 +163,13 @@ Run `.\.venv\Scripts\python.exe scripts\clock_provenance.py`. The final report c
 Of 304 days from December 2025 through September 2026, 216 had both series and 88 had empty records for both, including weekdays December 25 and January 1. Empty is not evidence of exchange closure. Count, first and last stamps and maximum gap matched the saved manifest records. 57,179,353 ticks had no invalid quotes, timestamp inversions, tied milliseconds or seconds field disagreements. All 66 D.35 tick hashes matched. There were 46 intraday gaps over 30 seconds. No order execution inference.
 
 294,663 minutes overlapped. Bid OHLC disagreed on 60 and tick counts on 12,059. Counts can differ even when OHLC agrees. Only sampled mismatch timestamps are included in each report row. M5 was checked on three exception days. The 12:20 through 12:30 UTC minute band is a coverage diagnostic, not a reconstruction of every D.35 trade. 82 targeted tests passed.
+
+## D.38 reconstruction and retrospective mask
+
+Run `.\.venv\Scripts\python.exe scripts\exception_mask.py` from the root with D.37 and D.1 archives present. Use only a directory with report.json status complete. Initial run mask_v12d38_b6fc663c9fc241e7b18174463d012969 stopped on missing labels. The completed run mask_v12d38_cc985308ae594706a6df8958b1780f52 follows the existing finite-label rule. 85 targeted tests passed.
+
+bid_m1_2026-08-28.parquet contains 1,380 occupied UTC minutes (time in seconds), bid OHLC and observed_ticks. All 101 original overlapping prices and all 276 aggregated M5 prices agreed. Tick counts are not broker volume. This derived series does not replace original quotes or prove absolute clock alignment.
+
+exceptions.parquet contains 1,279 missing M1 minutes, 5 minutes with bars but no ticks, 60 price disagreements and 46 internal gaps longer than 30 s. Rows may overlap. Gap intervals exclude both observed endpoints. Never use retrospective flags as live features. No cross-day closures or volume-only differences are masked.
+
+Of 506,270 archived March-September 60 s predictions, five had no finite label. No scored horizon overlapped an exception. Brier scores remained 0.01082620 for Ensemble_raw and 0.01094903 for LogTechnical_isotonic. All 132 August 28 signals follow the M1 gap. This does not evaluate missing prediction opportunities or feature history before signal time.
