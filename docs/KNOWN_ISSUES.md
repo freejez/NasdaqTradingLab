@@ -30,3 +30,9 @@ A single US cash session and warm prefix cannot establish round-the-clock stabil
 ## D.26
 
 Python HTTP connections blocked locally by WinError 10013. Raw feed end-to-end parsing remains unverified. Strict parser supports a subset of iCalendar and RSS. Unstable publisher IDs, all-day or recurring entries, unexpected time zones and incomplete calendars need review. No automatic freshness cutoff. No background scheduler installed.
+
+## D.37 exceptions
+
+* 2026-08-28 has 101 saved M1 bars starting at 22:19 UTC. 1,279 occupied minutes lack M1 bars. All 276 M5 bid OHLC match ticks. Exclude the incomplete M1 source from full-session validation. Preserve the original. The D.35 execution replay uses ticks.
+* 2025-12-26 has five M1-only minutes at 21:29 through 21:33 UTC and a 341.783 s tick gap. Bid OHLC disagrees in 50 common M1 and 12 M5 bars. On 2025-12-05 it disagrees in 10 M1 and three M5 bars. Flag these dates for segment review before using price paths. Do not invent ticks from bars.
+* The manifest confirms the August truncation was present when saved. Neither its cause nor the cause of the December discrepancies is established. No independent receipt clock available.
