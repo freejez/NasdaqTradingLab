@@ -1,6 +1,6 @@
 ﻿"""D.32 single-position paper ledger. No broker or forecast interface."""
 from dataclasses import dataclass, asdict
-from math import isfinite, isclose
+from math import isfinite, isclose, floor
 
 
 @dataclass(frozen=True)
@@ -23,16 +23,45 @@ class Limits:
     daily_eur: float
 
 
-def replay(ticks, decisions, spec, cfg=Scenario(), limits=None):
+@dataclass(frozen=True)
+class Sizing:
+    reserve: float
+    spread_cap: float | None
+    fraction: float = .0003
+
+
+def size_order(balance, bid, ask, spec, cfg, limits, policy):
+    spread=round(ask-bid,10)
+    if policy.spread_cap is not None and spread>policy.spread_cap:
+        return 0., "spread_reject"
+    fx=spec["trade_contract_size"]*cfg.eur_per_usd
+    cost=spread+2*cfg.slip_points+cfg.commission_points
+    risk=(max(cost,cfg.stop_points)+policy.reserve)*fx
+    funds=((ask+cfg.slip_points)*cfg.margin_fraction+cost)*fx
+    budget=min(limits.position_eur,policy.fraction*balance,
+               limits.daily_eur+(balance-cfg.starting_eur))
+    cap=min(cfg.lots,spec["volume_max"],budget/risk,balance/funds)
+    if spec.get("volume_limit",0)>0:
+        cap=min(cap,spec["volume_limit"])
+    step=spec["volume_step"]
+    lots=round(floor(cap/step+1e-10)*step,10)
+    return (lots,"sized") if lots>=spec["volume_min"] else (0.,"size_reject")
+
+
+def replay(ticks, decisions, spec, cfg=Scenario(), limits=None, sizing=None):
     """Decisions are pre-scheduled UTC milliseconds, never derived from outcomes."""
     if (not all(isfinite(x) and x>0 for x in asdict(cfg).values())
-            or not spec["volume_min"] <= cfg.lots <= spec["volume_max"]
+            or not 0<spec["volume_step"] or not 0<spec["volume_min"] <= cfg.lots <= spec["volume_max"]
             or not isclose(cfg.lots/spec["volume_step"],round(cfg.lots/spec["volume_step"]),abs_tol=1e-8)
             or spec["currency_profit"]!="USD" or cfg.margin_fraction>1
             or spec["trade_contract_size"]<=0):
         raise ValueError("invalid scenario or contract")
     if limits and not all(isfinite(x) and x>0 for x in asdict(limits).values()):
         raise ValueError("invalid risk limits")
+    if sizing and (not limits or not 0<sizing.fraction<=1
+                   or not 0<=sizing.reserve<float("inf")
+                   or (sizing.spread_cap is not None and not 0<sizing.spread_cap<float("inf"))):
+        raise ValueError("invalid sizing policy")
     schedule = list(decisions)
     if any(side not in (-1,1) for _,side in schedule) or any(
             x[0]>=y[0] for x,y in zip(schedule,schedule[1:])):
@@ -57,8 +86,18 @@ def replay(ticks, decisions, spec, cfg=Scenario(), limits=None):
             busy = pending is not None or position is not None
             log.append(dict(at=at,side=side,event="daily_halt" if halted else "busy" if busy else "signal"))
             if not busy and not halted:
+                if sizing:
+                    if prev is None or at-prev>1000:
+                        log.append(dict(at=at,event="stale_reject"))
+                        continue
+                    lots,event=size_order(balance,last_bid,last_ask,spec,cfg,limits,sizing)
+                    log.append(dict(at=at,event=event,lots=lots,quote_ms=prev))
+                    if not lots:
+                        continue
+                    units=spec["trade_contract_size"]*lots
                 pending = at,side
         prev=t
+        last_bid,last_ask=bid,ask
         if pending and t>=pending[0]+cfg.latency_ms:
             at,side=pending
             pending=None
@@ -78,6 +117,8 @@ def replay(ticks, decisions, spec, cfg=Scenario(), limits=None):
                 continue
             position=(side,t,fill)
             log.append(dict(at=t,event="entry",side=side,price=fill,margin_eur=margin))
+            if sizing:
+                log[-1]["lots"]=lots
         if position is None:
             continue
         side,opened,entry=position

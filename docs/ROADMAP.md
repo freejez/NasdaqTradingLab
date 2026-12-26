@@ -26,3 +26,4 @@
 24. D.31 bounded writer and demo log reconciliation tested offline. Next verify one genuine isolated demo trace and resolve any missing or superseded frames before using the bridge for virtual positions.
 25. D.32 offline single-position ledger verified on synthetic paths and one September tick window. Next compare against the historical validation engine on controlled paths, stress spreads, latency and capital constraints, and verify a genuine demo trace before bridge integration.
 26. D.33 offline stress grid complete. Next decompose loss overruns at trigger and fill, test a predeclared execution reserve on additional research days without tuning on this window, and verify demo trace timing separately. No bridge integration yet.
+27. D.34 completed offline. Next quantify threshold crossing gaps and stale quotes on more research sessions, compare equal-exposure controls and report day-level uncertainty. Require a real demo trace before bridge integration.
