@@ -17,7 +17,13 @@ class Scenario:
     horizon_ms: int = 60000
 
 
-def replay(ticks, decisions, spec, cfg=Scenario()):
+@dataclass(frozen=True)
+class Limits:
+    position_eur: float
+    daily_eur: float
+
+
+def replay(ticks, decisions, spec, cfg=Scenario(), limits=None):
     """Decisions are pre-scheduled UTC milliseconds, never derived from outcomes."""
     if (not all(isfinite(x) and x>0 for x in asdict(cfg).values())
             or not spec["volume_min"] <= cfg.lots <= spec["volume_max"]
@@ -25,6 +31,8 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
             or spec["currency_profit"]!="USD" or cfg.margin_fraction>1
             or spec["trade_contract_size"]<=0):
         raise ValueError("invalid scenario or contract")
+    if limits and not all(isfinite(x) and x>0 for x in asdict(limits).values()):
+        raise ValueError("invalid risk limits")
     schedule = list(decisions)
     if any(side not in (-1,1) for _,side in schedule) or any(
             x[0]>=y[0] for x,y in zip(schedule,schedule[1:])):
@@ -35,7 +43,10 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
     log = []
     idx = 0
     prev = pending = position = trigger = None
+    halted = False
     for t,bid,ask in ticks:
+        if limits and prev is not None and t//86400000 != prev//86400000:
+            raise ValueError("limited replay requires one UTC day")
         if not 0<bid<=ask<float("inf") or (prev is not None and (t<prev or t-prev>30000)):
             raise ValueError("invalid quote or discontinuity")
         while idx<len(schedule) and schedule[idx][0]<=t:
@@ -44,8 +55,8 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
                 raise ValueError("decision before coverage")
             idx+=1
             busy = pending is not None or position is not None
-            log.append(dict(at=at,side=side,event="busy" if busy else "signal"))
-            if not busy:
+            log.append(dict(at=at,side=side,event="daily_halt" if halted else "busy" if busy else "signal"))
+            if not busy and not halted:
                 pending = at,side
         prev=t
         if pending and t>=pending[0]+cfg.latency_ms:
@@ -54,6 +65,14 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
             fill=(ask if side==1 else bid)+side*cfg.slip_points
             margin=fill*units*cfg.margin_fraction*cfg.eur_per_usd
             cost=(ask-bid+2*cfg.slip_points+cfg.commission_points)*units*cfg.eur_per_usd
+            if limits:
+                # The stop already uses net points, including spread and costs.
+                planned=max(cost,cfg.stop_points*units*cfg.eur_per_usd)
+                remaining=limits.daily_eur+(balance-cfg.starting_eur)
+                if planned>min(limits.position_eur,remaining)+1e-10:
+                    reason="position_reject" if planned>limits.position_eur+1e-10 else "daily_reject"
+                    log.append(dict(at=t,event=reason,planned_eur=planned,remaining_eur=remaining))
+                    continue
             if balance-cost<margin:
                 log.append(dict(at=t,event="margin_reject",margin_eur=margin))
                 continue
@@ -68,8 +87,11 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
         equity=balance+usd*cfg.eur_per_usd
         peak=max(peak,equity)
         dd=max(dd,peak-equity)
+        if limits and not halted and equity<=cfg.starting_eur-limits.daily_eur:
+            halted=True
+            log.append(dict(at=t,event="daily_limit",equity_eur=equity))
         if trigger is None:
-            reason=("sl" if net<=-cfg.stop_points else "tp" if net>=cfg.target_points
+            reason=("daily_limit" if halted else "sl" if net<=-cfg.stop_points else "tp" if net>=cfg.target_points
                     else "timeout" if t>=opened+cfg.horizon_ms else None)
             if reason:
                 trigger=(t,reason)
@@ -84,13 +106,13 @@ def replay(ticks, decisions, spec, cfg=Scenario()):
     return dict(events=log,balance_eur=balance,max_drawdown_eur=dd)
 
 
-def smoke():
+def smoke_inputs():
     import os
     os.environ.setdefault("POLARS_MAX_THREADS","6")
     import build_causal_shocks as build
     from bridge_drill import specs
     from pathlib import Path
-    import json,uuid
+    import json
     path=build.path_for("2026-09-01")
     ref=Path("reports/receiver_v12d25_e97302e2166f4a33b6143e6aa3266da8/config.json")
     sha=build.v.sha(path)
@@ -100,8 +122,16 @@ def smoke():
     ticks=(build.pl.scan_parquet(path).select("time_msc","bid","ask")
            .filter(build.pl.col("time_msc").is_between(start-10000,start+300000)).collect())
     spec=specs(Path("data/metadata"))["NAS100.r"]
-    cfg=Scenario()
     decisions=[(start,1),(start+120000,-1)]
+    return path,sha,ticks,spec,decisions
+
+
+def smoke():
+    import uuid
+    from pathlib import Path
+    path,sha,ticks,spec,decisions=smoke_inputs()
+    import build_causal_shocks as build
+    cfg=Scenario()
     result=replay(ticks.iter_rows(),decisions,spec,cfg)
     out=Path("reports")/("paper_v12d32_"+uuid.uuid4().hex)
     out.mkdir()
