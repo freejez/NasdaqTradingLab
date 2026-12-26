@@ -31,3 +31,4 @@
 29. D.36 complete. Next independently verify broker timestamp provenance and partition continuity against existing collection metadata. Keep quote freshness fixed and retrospective calendar labels outside models. Demo trace still required.
 30. D.37 completed. Next produce a segment-level exception mask and isolated tick-derived August 28 M1 reconstruction with M5 verification. Keep raw archives immutable and separate retrospective exclusions from live features. Absolute broker clock and demo trace remain unverified.
 31. D.38 complete. Next trace upstream coverage loss on August 28 from raw ticks through the feature and eligibility pipeline. Audit rolling lookbacks before any rerun. Keep the reconstructed bars isolated.
+32. D.39 reproduced the ATR coverage bottleneck. Next separate online candidate generation from future label eligibility and verify prefix invariance before isolated frozen-model rescoring.
