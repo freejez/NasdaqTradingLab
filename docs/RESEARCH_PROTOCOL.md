@@ -111,3 +111,13 @@ Run .venv\Scripts\python.exe scripts/liquidity_receiver.py then .venv\Scripts\py
 ## D.26
 
 Follow docs/MACRO_CALENDAR.md. Never use future-indexed revisions. Snapshot time, event schedule and RSS publication have independent meanings. Do not assign retrospective availability to a manual transcription, a feed history entry or a later import. Keep prospective captures separate from D.7 historical schedule proxies. Report source failures and last successful receipt. No model selection or trading use.
+
+## D.32 offline virtual positions
+
+Run `.\.venv\Scripts\python.exe scripts\paper_ledger.py` from the project root. The smoke check verifies the D.25 September 1 tick checksum and uses the D.30 NAS100.r contract fields. The two fixed UTC decisions at 13:45 and 13:47 are mechanical BUY and SELL inputs. No predictor, calendar feature, demo connection or order API is involved.
+
+The ledger permits one position. Signals while busy are logged and skipped. Buy at ask and sell at bid. The first quote at least 200 ms after the decision fills entry. Net liquidation points include spread, 0.25 adverse points per fill and 0.5 points round-trip commission, following the earlier validation scenario. The first net touch of +10 or -10 points, or the first quote at or after 60 seconds from entry, triggers a virtual close. Fill on the first quote at least 200 ms later even after reversal. Unlike research.validation.trade this avoids filling a timeout on an earlier quote. These synthetic triggers are not broker stop orders.
+
+Scenario assumptions are 10,000 EUR starting capital, 0.1 lots, 1 contract unit per lot, 0.90 EUR per USD and 5% notional margin at entry including a check for immediate liquidation costs. Neither FX nor margin is a contemporaneous broker observation. Drawdown uses tick-level net liquidation equity. No swaps, forced liquidation, partial fills, depth or variable FX. Gaps over 30 seconds, malformed quotes and unfinished positions invalidate the run.
+
+Report paper_v12d32_000896f6105745b1ad79424c44529403 processed 943 ticks. Two exits yielded -0.58 and -1.208 USD. Simulated ending equity was 9998.3908 EUR and peak-to-trough drawdown 1.6173 EUR. This checks bookkeeping only. 51 targeted tests passed including delayed reversals, costs, lot sizing, insufficient margin and malformed inputs. No genuine NTL30 trace was available. Keep this ledger isolated from the bridge.
