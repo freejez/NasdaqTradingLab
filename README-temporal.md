@@ -1,0 +1,9 @@
+# Temporal Market Intelligence V1
+Run from project root, existing ARM64 .venv with NumPy and Polars. No network or orders.
+
+1. `python -m pytest tests/test_temporal.py -v`
+2. `python scripts/analyze_high_confidence.py` (V1 full report; optional --report).
+3. `python scripts/build_temporal_dataset.py --start 2026-01-05 --end 2026-01-06 --limit-per-day 500`
+4. `python scripts/build_temporal_dataset.py` for full discovery period; end exclusive. Optional --regime, --source, --ml-dataset.
+
+Each report contains config.json, audit.csv and daily folders with times.npy, segments.npy, channels.npy and targets.parquet. Windows are sampled snapshots of completed second features, not aggregated OHLC bars; each endpoint uses last available row at most 2 seconds old, no cross-segment or cross-day windows. Missing channel values remain NaN. Longer windows may be unavailable; flags record coverage. load_window in src/ml/temporal.py reads one window via memory mapping. r is one-second price change, not absolute price. EMA channels deferred. Future labels are executable bid/ask markouts with 200 ms entry latency, 0.25 points per fill and 0.5 points roundtrip commission, six net barriers with 3 point floor, 600s maximum horizon. Exit latency not modeled; first observed quote crossing, no interpolation. MFE/MAE are full horizon, not stopped-trade excursions. Future RV uses previous tick at one-second endpoints. Input opportunities inherit V1 future completeness selection; this is exploratory, not a live event generator. Future completeness and long-window availability must be audited before training. No CNN or NPU implementation yet. No capital/margin simulation. Do not use October or December for tuning. High confidence extraction is posthoc and not independent; report threshold strictly >0.70. Integration with actual Parquet not tested in build environment.
